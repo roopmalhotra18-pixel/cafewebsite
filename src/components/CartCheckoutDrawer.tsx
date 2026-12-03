@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CreditCard, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import type { CartItem, Coupon, FulfillmentType, OrderRecord } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { tryAppendOrderToConnectedSheet } from '../utils/googleSheetsSync';
 import { createLocalOrder, saveLocalOrder } from '../utils/offlineFallback';
 
 interface CartCheckoutDrawerProps {
@@ -129,6 +130,7 @@ export function CartCheckoutDrawer({
         appliedCoupon,
         cart,
       });
+      void tryAppendOrderToConnectedSheet(localOrder);
       onOrderComplete(localOrder);
       setSubmitting(false);
     };
@@ -202,6 +204,7 @@ export function CartCheckoutDrawer({
             const vData = await vRes.json();
             if (vRes.ok) {
               saveLocalOrder(vData.order as OrderRecord);
+              void tryAppendOrderToConnectedSheet(vData.order as OrderRecord);
               onOrderComplete(vData.order);
             } else {
               setErrorMsg(vData.error || 'Payment verification failed.');
@@ -237,6 +240,7 @@ export function CartCheckoutDrawer({
         return;
       }
       saveLocalOrder(sbData.order as OrderRecord);
+      void tryAppendOrderToConnectedSheet(sbData.order as OrderRecord);
       onOrderComplete(sbData.order);
       setSubmitting(false);
     } catch {

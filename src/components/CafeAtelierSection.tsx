@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Check, Gift, Plus, Sparkles, UtensilsCrossed } from 'lucide-react';
 import type { CartItem, MenuItem, TableReservation } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { tryAppendReservationToConnectedSheet } from '../utils/googleSheetsSync';
 import { createLocalReservation } from '../utils/offlineFallback';
 
 interface CafeAtelierSectionProps {
@@ -151,6 +152,7 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
         notes,
       });
       setConfirmedReservation(localRes);
+      void tryAppendReservationToConnectedSheet(localRes);
       setGuestName('');
       setPhone('');
       setNotes('');
@@ -181,7 +183,9 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
         setBookingError(json.error || 'Could not confirm your table reservation.');
         return;
       }
-      setConfirmedReservation(json.reservation as TableReservation);
+      const confirmed = json.reservation as TableReservation;
+      setConfirmedReservation(confirmed);
+      void tryAppendReservationToConnectedSheet(confirmed);
       setGuestName('');
       setPhone('');
       setNotes('');

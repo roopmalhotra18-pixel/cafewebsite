@@ -17,10 +17,11 @@ import {
   type TableReservation,
 } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { GoogleSheetsPanel } from './GoogleSheetsPanel';
 
 interface AdminDashboardModalProps {
   open: boolean;
-  initialTab?: 'orders' | 'menu' | 'location' | 'settings';
+  initialTab?: 'orders' | 'menu' | 'location' | 'sheets' | 'settings';
   onClose: () => void;
   onDataUpdated: () => void;
 }
@@ -76,7 +77,7 @@ export function AdminDashboardModal({
   const [needsSetup, setNeedsSetup] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [authError, setAuthError] = useState('');
-  const [tab, setTab] = useState<'orders' | 'menu' | 'location' | 'settings'>(initialTab);
+  const [tab, setTab] = useState<'orders' | 'menu' | 'location' | 'sheets' | 'settings'>(initialTab);
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [reservations, setReservations] = useState<TableReservation[]>([]);
@@ -330,6 +331,25 @@ export function AdminDashboardModal({
     }
   };
 
+  const handleImportMenuFromSheet = async (items: MenuItem[]) => {
+    if (!token) return;
+    const res = await fetch('/api/admin/menu/bulk', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ items }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { error?: string }).error || 'Failed to save imported menu.');
+    }
+    await loadOverview(token);
+    onDataUpdated();
+    flashBanner(`Imported ${items.length} dishes from Google Sheets.`);
+  };
+
   const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
@@ -479,6 +499,7 @@ export function AdminDashboardModal({
                     { id: 'orders', label: 'Orders & Revenue' },
                     { id: 'menu', label: 'Menu & 3D Assets' },
                     { id: 'location', label: 'Location & Maps' },
+                    { id: 'sheets', label: 'Google Sheets' },
                     { id: 'settings', label: 'Coupons, Worlds & CAFIE' },
                   ] as const
                 ).map((t) => (
@@ -977,6 +998,25 @@ export function AdminDashboardModal({
                     <span>Save Location Configuration</span>
                   </button>
                 </form>
+              )}
+
+              {tab === 'sheets' && (
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="font-display text-2xl font-semibold text-[#1c2218] dark:text-[#f7f8f3]">
+                      Google Sheets Website &amp; Chatbot Sync
+                    </h3>
+                    <p className="text-xs text-[#4a5343] dark:text-[#c5cbbd] mt-1">
+                      Create or connect a Google Sheet to sync your menu, customer orders, marble table reservations, and CAFIE AI concierge logs.
+                    </p>
+                  </div>
+                  <GoogleSheetsPanel
+                    menu={menu}
+                    orders={orders}
+                    reservations={reservations}
+                    onImportMenuToWebsite={handleImportMenuFromSheet}
+                  />
+                </div>
               )}
 
               {tab === 'settings' && (

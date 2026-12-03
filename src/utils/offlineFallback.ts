@@ -136,9 +136,31 @@ export function createLocalReservation(params: {
 export function buildMenuAssistantFallback(
   query: string,
   menu: MenuItem[],
-  noticePrefix: string
+  noticePrefix: string,
+  sheetContext?: string
 ): { reply: string; mentionedItemIds: string[] } {
   const q = query.trim().toLowerCase();
+
+  if (sheetContext) {
+    const words = q.split(/\s+/).filter((w) => w.length > 2);
+    const sheetLines = sheetContext
+      .split('\n')
+      .slice(1)
+      .filter((line) => words.some((w) => line.toLowerCase().includes(w)));
+    if (sheetLines.length > 0 && (q.includes('sheet') || words.length > 0)) {
+      const sheetSnippet = sheetLines.slice(0, 4).join('\n');
+      const matchedMenuIds = menu
+        .filter((m) => sheetSnippet.toLowerCase().includes(m.name.toLowerCase()))
+        .slice(0, 3)
+        .map((m) => m.id);
+      if (q.includes('sheet') || matchedMenuIds.length === 0) {
+        return {
+          reply: `${noticePrefix}\n\nFrom your connected Google Sheet:\n${sheetSnippet}`,
+          mentionedItemIds: matchedMenuIds,
+        };
+      }
+    }
+  }
 
   // Order lookup pattern (CAF-123456 + 4 digits)
   const idMatch = q.match(/caf-\d{4,8}/i);

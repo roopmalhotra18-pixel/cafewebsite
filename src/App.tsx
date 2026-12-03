@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, Moon, ShieldCheck, ShoppingBag, Sun, X } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Moon, ShieldCheck, ShoppingBag, Sun, X } from 'lucide-react';
 import type { BootstrapPayload, CartItem, MenuItem, OrderRecord } from './types/cafetina';
 import { DEFAULT_BOOTSTRAP_DATA } from './data/defaultCatalog';
 import { LayeredHero } from './components/LayeredHero';
@@ -59,7 +59,7 @@ export default function App() {
 
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminMounted, setAdminMounted] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<'orders' | 'menu' | 'location' | 'settings'>('orders');
+  const [adminInitialTab, setAdminInitialTab] = useState<'orders' | 'menu' | 'location' | 'sheets' | 'settings'>('orders');
 
   useEffect(() => {
     if (inspectedItem) setViewerMounted(true);
@@ -414,6 +414,16 @@ export default function App() {
             <a href="#visit" className="hover:text-[#465a24] dark:hover:text-[#9cb36b] transition-colors">
               Visit
             </a>
+            <button
+              onClick={() => {
+                setAdminInitialTab('sheets');
+                setAdminOpen(true);
+              }}
+              className="px-4 py-2 rounded-full border border-[#465a24]/25 dark:border-[#9cb36b]/30 hover:border-[#465a24] text-[#465a24] dark:text-[#9cb36b] bg-white/80 dark:bg-[#191d16] flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Google Sheets</span>
+            </button>
             <button
               onClick={() => {
                 setAdminInitialTab('orders');

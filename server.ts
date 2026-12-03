@@ -483,14 +483,18 @@ async function startServer() {
         return;
       }
 
-      const { messages } = req.body as {
+      const { messages, sheetContext } = req.body as {
         messages?: { role: 'user' | 'assistant'; text: string }[];
+        sheetContext?: string;
       };
 
       if (!Array.isArray(messages) || messages.length === 0) {
         res.status(400).json({ error: 'Chat message is required.' });
         return;
       }
+
+      const cleanSheetContext =
+        typeof sheetContext === 'string' ? sheetContext.trim().slice(0, 3500) : '';
 
       const store = loadStore();
       const menuSummary = store.menu.map((item) => ({
@@ -563,7 +567,8 @@ LOCATION DATA:
 ${JSON.stringify(locationSummary)}
 
 ACTIVE PROMO CODES:
-${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.code, description: c.description })))}`;
+${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.code, description: c.description })))}
+${cleanSheetContext ? `\nCONNECTED GOOGLE SHEET DATA (use this live spreadsheet context when helpful):\n${cleanSheetContext}` : ''}`;
 
       const historyContents = messages.slice(-12).map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -899,6 +904,46 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
     const { id } = req.params;
     const store = loadStore();
     store.menu = store.menu.filter((m) => m.id !== id);
+    saveStore(store);
+    res.json({ menu: store.menu });
+  });
+
+  app.put('/api/admin/menu/bulk', requireAdmin, (req, res) => {
+    const { items } = req.body as { items?: Partial<MenuItem>[] };
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ error: 'At least one valid menu item is required.' });
+      return;
+    }
+    const store = loadStore();
+    const sanitized: MenuItem[] = [];
+    for (const raw of items.slice(0, 100)) {
+      if (!raw.name || !raw.category || !MENU_CATEGORIES.includes(raw.category)) continue;
+      const existing = store.menu.find((m) => m.id === raw.id);
+      sanitized.push({
+        id: String(raw.id || `${raw.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomBytes(2).toString('hex')}`),
+        name: String(raw.name).trim().slice(0, 80),
+        category: raw.category,
+        price: typeof raw.price === 'number' && Number.isFinite(raw.price) ? Math.max(10, Math.round(raw.price)) : 390,
+        description: String(raw.description || existing?.description || '').slice(0, 400),
+        ingredients: Array.isArray(raw.ingredients) ? raw.ingredients.slice(0, 20) : existing?.ingredients || [],
+        dietary: Array.isArray(raw.dietary) ? raw.dietary.slice(0, 10) : existing?.dietary || [],
+        allergens: Array.isArray(raw.allergens) ? raw.allergens.slice(0, 10) : existing?.allergens || ['None'],
+        imageUrl: String(raw.imageUrl || existing?.imageUrl || '/src/assets/images/italian_tiramisu_classico_1796292070484.jpg'),
+        modelType: raw.modelType || existing?.modelType || 'pastry_dome',
+        customModelUrl: raw.customModelUrl || existing?.customModelUrl,
+        viewerTheme: raw.viewerTheme || existing?.viewerTheme || 'espresso-amber',
+        customizations: raw.customizations || existing?.customizations,
+        featured: typeof raw.featured === 'boolean' ? raw.featured : existing?.featured,
+        calories: typeof raw.calories === 'number' ? raw.calories : existing?.calories,
+        stock: typeof raw.stock === 'number' && Number.isFinite(raw.stock) ? Math.max(0, Math.floor(raw.stock)) : 20,
+        available: typeof raw.available === 'boolean' ? raw.available : true,
+      });
+    }
+    if (sanitized.length === 0) {
+      res.status(400).json({ error: 'No valid menu items provided.' });
+      return;
+    }
+    store.menu = sanitized;
     saveStore(store);
     res.json({ menu: store.menu });
   });
