@@ -3,60 +3,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, Moon, ShieldCheck, ShoppingBag, Sun, X } from 'lucide-react';
 import type { BootstrapPayload, CartItem, MenuItem, OrderRecord } from './types/cafetina';
+import { DEFAULT_BOOTSTRAP_DATA } from './data/defaultCatalog';
 import { LayeredHero } from './components/LayeredHero';
 import { WorldSections } from './components/WorldSections';
-import { CafeAtelierSection } from './components/CafeAtelierSection';
-import { MenuSection } from './components/MenuSection';
-import { OrderTrackerSection } from './components/OrderTrackerSection';
-import { FindCafetinaSection } from './components/FindCafetinaSection';
-import { Product3DViewerModal } from './components/Product3DViewerModal';
-import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
-import { CafieChatbot } from './components/CafieChatbot';
-import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { CafeMusicPlayer } from './components/CafeMusicPlayer';
 
-const DEFAULT_BOOTSTRAP: BootstrapPayload = {
-  menu: [],
-  coupons: [],
-  location: {
-    configured: false,
-    name: 'CAFETINA Pasticceria & Caffè',
-    address: '',
-    lat: null,
-    lng: null,
-    phone: '',
-    openingHours: '08:00 AM – 11:30 PM Daily',
-  },
-  sectionThemes: {
-    heroGlow: '#556b2f',
-    coffeeWorldBg: '#f6f7f2',
-    dessertWorldBg: '#ffffff',
-    foodWorldBg: '#f2f4ec',
-    signatureWorldBg: '#fafbf7',
-    particleDensity: 'balanced',
-  },
-  chatbotConfig: {
-    name: 'CAFIE',
-    greeting:
-      'Benvenuti to CAFETINA. I am CAFIE, your Italian pasticceria concierge. Ask about today’s tiramisu, gelato affogato, dietary options, or track your order.',
-    storeNotes:
-      'Every pastry, tiramisu, and gelato batch is crafted fresh each morning using Piedmont hazelnuts, Bronte pistachios, and pure Lombard mascarpone.',
-    suggestions: [
-      'Recommend your signature Italian desserts',
-      'What vegetarian or vegan options do you serve?',
-      'Track my order status',
-    ],
-  },
-  razorpayEnabled: false,
-  razorpayKeyId: null,
-};
+const MenuSection = lazy(() =>
+  import('./components/MenuSection').then((m) => ({ default: m.MenuSection }))
+);
+const CafeAtelierSection = lazy(() =>
+  import('./components/CafeAtelierSection').then((m) => ({ default: m.CafeAtelierSection }))
+);
+const OrderTrackerSection = lazy(() =>
+  import('./components/OrderTrackerSection').then((m) => ({ default: m.OrderTrackerSection }))
+);
+const FindCafetinaSection = lazy(() =>
+  import('./components/FindCafetinaSection').then((m) => ({ default: m.FindCafetinaSection }))
+);
+const Product3DViewerModal = lazy(() =>
+  import('./components/Product3DViewerModal').then((m) => ({ default: m.Product3DViewerModal }))
+);
+const CartCheckoutDrawer = lazy(() =>
+  import('./components/CartCheckoutDrawer').then((m) => ({ default: m.CartCheckoutDrawer }))
+);
+const CafieChatbot = lazy(() =>
+  import('./components/CafieChatbot').then((m) => ({ default: m.CafieChatbot }))
+);
+const AdminDashboardModal = lazy(() =>
+  import('./components/AdminDashboardModal').then((m) => ({ default: m.AdminDashboardModal }))
+);
 
 export default function App() {
-  const [data, setData] = useState<BootstrapPayload>(DEFAULT_BOOTSTRAP);
+  const [data, setData] = useState<BootstrapPayload>(DEFAULT_BOOTSTRAP_DATA);
   const [loaded, setLoaded] = useState(false);
   const [preloaderDone, setPreloaderDone] = useState(false);
 
@@ -68,22 +50,50 @@ export default function App() {
 
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [inspectedItem, setInspectedItem] = useState<MenuItem | null>(null);
+  const [viewerMounted, setViewerMounted] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartMounted, setCartMounted] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
   const [adminOpen, setAdminOpen] = useState(false);
+  const [adminMounted, setAdminMounted] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<'orders' | 'menu' | 'location' | 'settings'>('orders');
+
+  useEffect(() => {
+    if (inspectedItem) setViewerMounted(true);
+  }, [inspectedItem]);
+
+  useEffect(() => {
+    if (cartOpen) setCartMounted(true);
+  }, [cartOpen]);
+
+  useEffect(() => {
+    if (adminOpen) setAdminMounted(true);
+  }, [adminOpen]);
 
   const fetchBootstrap = useCallback(async () => {
     try {
       const res = await fetch('/api/bootstrap');
-      if (!res.ok) return;
-      const json = (await res.json()) as BootstrapPayload;
-      setData(json);
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) return;
+      const json = (await res.json()) as Partial<BootstrapPayload>;
+      setData((prev) => ({
+        ...prev,
+        ...json,
+        menu: Array.isArray(json.menu) && json.menu.length > 0 ? json.menu : prev.menu,
+        coupons: Array.isArray(json.coupons) && json.coupons.length > 0 ? json.coupons : prev.coupons,
+        location: json.location ? { ...prev.location, ...json.location } : prev.location,
+        sectionThemes: json.sectionThemes
+          ? { ...prev.sectionThemes, ...json.sectionThemes }
+          : prev.sectionThemes,
+        chatbotConfig: json.chatbotConfig
+          ? { ...prev.chatbotConfig, ...json.chatbotConfig }
+          : prev.chatbotConfig,
+      }));
     } catch {
-      // Keep default shell resilient during brief server restart
+      // Keep bundled default catalog when deployed as a static site or during server startup
     } finally {
       setLoaded(true);
     }
@@ -343,29 +353,37 @@ export default function App() {
           onQuickAdd={handleQuickAdd}
         />
 
-        <MenuSection
-          menu={data.menu}
-          onInspectProduct={(item) => setInspectedItem(item)}
-          onQuickAdd={handleQuickAdd}
-        />
+        <Suspense fallback={<section id="menu" className="py-20 bg-[#faf8f3] dark:bg-[#121510]" />}>
+          <MenuSection
+            menu={data.menu}
+            onInspectProduct={(item) => setInspectedItem(item)}
+            onQuickAdd={handleQuickAdd}
+          />
+        </Suspense>
 
-        <CafeAtelierSection
-          menu={data.menu}
-          onAddTastingBox={handleAddConfiguredCartItem}
-        />
+        <Suspense fallback={<section id="atelier" className="py-20 bg-white dark:bg-[#161913]" />}>
+          <CafeAtelierSection
+            menu={data.menu}
+            onAddTastingBox={handleAddConfiguredCartItem}
+          />
+        </Suspense>
 
-        <OrderTrackerSection
-          activeOrder={activeOrder}
-          onOrderLoaded={(order) => setActiveOrder(order)}
-        />
+        <Suspense fallback={<section id="track" className="py-20 bg-[#f3f1e8] dark:bg-[#161913]" />}>
+          <OrderTrackerSection
+            activeOrder={activeOrder}
+            onOrderLoaded={(order) => setActiveOrder(order)}
+          />
+        </Suspense>
 
-        <FindCafetinaSection
-          location={data.location}
-          onOpenAdminLocation={() => {
-            setAdminInitialTab('location');
-            setAdminOpen(true);
-          }}
-        />
+        <Suspense fallback={<section id="visit" className="py-20 bg-[#faf8f3] dark:bg-[#121510]" />}>
+          <FindCafetinaSection
+            location={data.location}
+            onOpenAdminLocation={() => {
+              setAdminInitialTab('location');
+              setAdminOpen(true);
+            }}
+          />
+        </Suspense>
       </main>
 
       {/* Footer */}
@@ -424,38 +442,52 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Modals & Drawers */}
-      <Product3DViewerModal
-        item={inspectedItem}
-        isDark={isDark}
-        onClose={() => setInspectedItem(null)}
-        onAddToCart={handleAddConfiguredCartItem}
-      />
+      {/* Lazy-Loaded Modals, Drawers & Concierge */}
+      {viewerMounted && (
+        <Suspense fallback={null}>
+          <Product3DViewerModal
+            item={inspectedItem}
+            isDark={isDark}
+            onClose={() => setInspectedItem(null)}
+            onAddToCart={handleAddConfiguredCartItem}
+          />
+        </Suspense>
+      )}
 
-      <CartCheckoutDrawer
-        open={cartOpen}
-        cart={cart}
-        coupons={data.coupons}
-        razorpayEnabled={data.razorpayEnabled}
-        razorpayKeyId={data.razorpayKeyId}
-        onClose={() => setCartOpen(false)}
-        onUpdateQty={handleUpdateQty}
-        onRemoveItem={handleRemoveItem}
-        onOrderComplete={handleOrderComplete}
-      />
+      {cartMounted && (
+        <Suspense fallback={null}>
+          <CartCheckoutDrawer
+            open={cartOpen}
+            cart={cart}
+            coupons={data.coupons}
+            razorpayEnabled={data.razorpayEnabled}
+            razorpayKeyId={data.razorpayKeyId}
+            onClose={() => setCartOpen(false)}
+            onUpdateQty={handleUpdateQty}
+            onRemoveItem={handleRemoveItem}
+            onOrderComplete={handleOrderComplete}
+          />
+        </Suspense>
+      )}
 
-      <CafieChatbot
-        config={data.chatbotConfig}
-        menu={data.menu}
-        onInspectProduct={(item) => setInspectedItem(item)}
-      />
+      <Suspense fallback={null}>
+        <CafieChatbot
+          config={data.chatbotConfig}
+          menu={data.menu}
+          onInspectProduct={(item) => setInspectedItem(item)}
+        />
+      </Suspense>
 
-      <AdminDashboardModal
-        open={adminOpen}
-        initialTab={adminInitialTab}
-        onClose={() => setAdminOpen(false)}
-        onDataUpdated={fetchBootstrap}
-      />
+      {adminMounted && (
+        <Suspense fallback={null}>
+          <AdminDashboardModal
+            open={adminOpen}
+            initialTab={adminInitialTab}
+            onClose={() => setAdminOpen(false)}
+            onDataUpdated={fetchBootstrap}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

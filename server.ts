@@ -8,11 +8,13 @@ import { loadStore, saveStore } from './server/store.ts';
 import {
   MENU_CATEGORIES,
   ORDER_STAGES,
+  type CafeLocationConfig,
   type CartItem,
   type FulfillmentType,
   type MenuItem,
   type OrderRecord,
   type OrderStage,
+  type SectionThemeConfig,
   type TableReservation,
 } from './src/types/cafetina.ts';
 
@@ -568,8 +570,10 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
         parts: [{ text: m.text }],
       }));
 
+      const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+
       let response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: geminiModel,
         contents: historyContents,
         config: {
           systemInstruction,
@@ -605,7 +609,7 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
           }
 
           response = await ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: geminiModel,
             contents: [
               ...historyContents,
               {
@@ -977,18 +981,7 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
   });
 
   app.put('/api/admin/location', requireAdmin, (req, res) => {
-    const loc = req.body as Partial<typeof DEFAULT_LOC_SHAPE>;
-    const DEFAULT_LOC_SHAPE = {
-      name: '',
-      address: '',
-      lat: null as number | null,
-      lng: null as number | null,
-      phone: '',
-      openingHours: '',
-      placeId: '',
-      notes: '',
-      configured: false,
-    };
+    const loc = req.body as Partial<CafeLocationConfig>;
     const store = loadStore();
     const hasCoords = typeof loc.lat === 'number' && typeof loc.lng === 'number' && !Number.isNaN(loc.lat) && !Number.isNaN(loc.lng);
     const hasAddress = typeof loc.address === 'string' && loc.address.trim().length > 3;
@@ -1008,8 +1001,7 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
   });
 
   app.put('/api/admin/themes', requireAdmin, (req, res) => {
-    const updates = req.body as Partial<typeof storeShape>;
-    const storeShape = loadStore().sectionThemes;
+    const updates = req.body as Partial<SectionThemeConfig>;
     const store = loadStore();
     store.sectionThemes = {
       heroGlow: String(updates.heroGlow || store.sectionThemes.heroGlow),
@@ -1047,11 +1039,26 @@ ${JSON.stringify(store.coupons.filter((c) => c.active).map((c) => ({ code: c.cod
     });
     app.use(vite.middlewares);
   } else {
+    const srcAssetsDir = path.resolve(process.cwd(), 'src/assets');
+    if (fs.existsSync(srcAssetsDir)) {
+      app.use('/src/assets', express.static(srcAssetsDir));
+    }
+
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distIndex)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(distIndex);
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {

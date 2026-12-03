@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Clock, RefreshCw, Search } from 'lucide-react';
 import { ORDER_STAGES, type OrderRecord } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { findLocalOrder, saveLocalOrder } from '../utils/offlineFallback';
 
 interface OrderTrackerSectionProps {
   activeOrder: OrderRecord | null;
@@ -35,14 +36,35 @@ export function OrderTrackerSection({ activeOrder, onOrderLoaded }: OrderTracker
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderId: idToTrack, verification: verToUse }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const localMatch = findLocalOrder(idToTrack, verToUse);
+        if (localMatch) {
+          onOrderLoaded(localMatch);
+        } else if (!silent) {
+          setErrorMsg('No matching order found with that verification code or phone digits.');
+        }
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
-        if (!silent) setErrorMsg(data.error || 'Unable to verify order.');
+        const localMatch = findLocalOrder(idToTrack, verToUse);
+        if (localMatch) {
+          onOrderLoaded(localMatch);
+        } else if (!silent) {
+          setErrorMsg(data.error || 'Unable to verify order.');
+        }
       } else if (data.order) {
+        saveLocalOrder(data.order as OrderRecord);
         onOrderLoaded(data.order);
       }
     } catch {
-      if (!silent) setErrorMsg('Network error checking order status.');
+      const localMatch = findLocalOrder(idToTrack, verToUse);
+      if (localMatch) {
+        onOrderLoaded(localMatch);
+      } else if (!silent) {
+        setErrorMsg('Network error checking order status.');
+      }
     } finally {
       if (!silent) setLoading(false);
     }

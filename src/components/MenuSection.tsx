@@ -139,6 +139,8 @@ export function MenuSection({ menu, onInspectProduct, onQuickAdd }: MenuSectionP
                       src={item.imageUrl}
                       alt={item.name}
                       referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <button

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, MessageCircle, Send, X } from 'lucide-react';
 import type { ChatbotConfig, MenuItem } from '../types/cafetina';
+import { buildMenuAssistantFallback } from '../utils/offlineFallback';
 
 interface CafieChatbotProps {
   config: ChatbotConfig;
@@ -58,6 +59,19 @@ export function CafieChatbot({ config, menu, onInspectProduct }: CafieChatbotPro
     setMessages(nextHistory);
     setTyping(true);
 
+    const replyWithMenuGuide = (notice: string) => {
+      const fallback = buildMenuAssistantFallback(clean, menu, notice);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a_guide_${Date.now()}`,
+          role: 'assistant',
+          text: fallback.reply,
+          mentionedItemIds: fallback.mentionedItemIds,
+        },
+      ]);
+    };
+
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -66,8 +80,23 @@ export function CafieChatbot({ config, menu, onInspectProduct }: CafieChatbotPro
           messages: nextHistory.map((m) => ({ role: m.role, text: m.text })),
         }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json') || res.status === 404) {
+        replyWithMenuGuide(
+          'Offline menu assistant (connect the backend server + GEMINI_API_KEY for live Gemini AI):'
+        );
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 503) {
+          replyWithMenuGuide(
+            "Live Gemini AI is waiting for an API key — answering from CAFETINA's menu guide:"
+          );
+          return;
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -88,14 +117,9 @@ export function CafieChatbot({ config, menu, onInspectProduct }: CafieChatbotPro
         ]);
       }
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err_${Date.now()}`,
-          role: 'assistant',
-          text: 'Network error reaching CAFIE. Please check your connection.',
-        },
-      ]);
+      replyWithMenuGuide(
+        'Offline menu assistant (connect the backend server + GEMINI_API_KEY for live Gemini AI):'
+      );
     } finally {
       setTyping(false);
     }

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CreditCard, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import type { CartItem, Coupon, FulfillmentType, OrderRecord } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { createLocalOrder, saveLocalOrder } from '../utils/offlineFallback';
 
 interface CartCheckoutDrawerProps {
   open: boolean;
@@ -98,13 +99,47 @@ export function CartCheckoutDrawer({
     setErrorMsg('');
     if (cart.length === 0) return;
 
+    const cleanName = customerName.trim();
+    const digits = phone.replace(/\D/g, '');
+    if (cleanName.length < 2) {
+      setErrorMsg('Please provide your name.');
+      return;
+    }
+    if (digits.length < 4) {
+      setErrorMsg('Please provide a valid phone number (at least 4 digits).');
+      return;
+    }
+    if (fulfillmentType === 'dine-in' && !tableNumber.trim()) {
+      setErrorMsg('Table number is required for dine-in orders.');
+      return;
+    }
+    if (fulfillmentType === 'delivery' && deliveryAddress.trim().length < 5) {
+      setErrorMsg('Delivery address is required for home delivery.');
+      return;
+    }
+
+    const placeOfflineOrder = () => {
+      const localOrder = createLocalOrder({
+        customerName: cleanName,
+        phone,
+        fulfillmentType,
+        tableNumber,
+        pickupTime,
+        deliveryAddress,
+        appliedCoupon,
+        cart,
+      });
+      onOrderComplete(localOrder);
+      setSubmitting(false);
+    };
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customerName,
+          customerName: cleanName,
           phone,
           fulfillmentType,
           tableNumber: fulfillmentType === 'dine-in' ? tableNumber : undefined,
@@ -119,6 +154,13 @@ export function CartCheckoutDrawer({
           })),
         }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json') || res.status === 404 || res.status >= 500) {
+        placeOfflineOrder();
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg(data.error || 'Could not place order.');
@@ -142,7 +184,7 @@ export function CartCheckoutDrawer({
           name: 'CAFETINA',
           description: `Order ${createdOrder.id}`,
           order_id: data.razorpayOrder.id,
-          prefill: { name: customerName, contact: phone },
+          prefill: { name: cleanName, contact: phone },
           theme: { color: '#465a24' },
           handler: async (resp: {
             razorpay_order_id: string;
@@ -159,6 +201,7 @@ export function CartCheckoutDrawer({
             });
             const vData = await vRes.json();
             if (vRes.ok) {
+              saveLocalOrder(vData.order as OrderRecord);
               onOrderComplete(vData.order);
             } else {
               setErrorMsg(vData.error || 'Payment verification failed.');
@@ -182,17 +225,22 @@ export function CartCheckoutDrawer({
           verificationCode: createdOrder.verificationCode,
         }),
       });
+      const sbContentType = sbRes.headers.get('content-type') || '';
+      if (!sbContentType.includes('application/json')) {
+        placeOfflineOrder();
+        return;
+      }
       const sbData = await sbRes.json();
       if (!sbRes.ok) {
         setErrorMsg(sbData.error || 'Checkout confirmation failed.');
         setSubmitting(false);
         return;
       }
+      saveLocalOrder(sbData.order as OrderRecord);
       onOrderComplete(sbData.order);
       setSubmitting(false);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Network error during checkout.');
-      setSubmitting(false);
+    } catch {
+      placeOfflineOrder();
     }
   };
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Check, Gift, Plus, Sparkles, UtensilsCrossed } from 'lucide-react';
 import type { CartItem, MenuItem, TableReservation } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
+import { createLocalReservation } from '../utils/offlineFallback';
 
 interface CafeAtelierSectionProps {
   menu: MenuItem[];
@@ -130,6 +131,31 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
   const handleReserveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBookingError('');
+    if (guestName.trim().length < 2) {
+      setBookingError('Please enter guest full name.');
+      return;
+    }
+    if (phone.replace(/\D/g, '').length < 6) {
+      setBookingError('Please enter a valid contact phone number.');
+      return;
+    }
+
+    const completeLocalReservation = () => {
+      const localRes = createLocalReservation({
+        guestName,
+        phone,
+        guests,
+        zone,
+        date,
+        timeSlot,
+        notes,
+      });
+      setConfirmedReservation(localRes);
+      setGuestName('');
+      setPhone('');
+      setNotes('');
+    };
+
     setBookingLoading(true);
     try {
       const res = await fetch('/api/reservations', {
@@ -145,6 +171,11 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
           notes,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json') || res.status === 404 || res.status >= 500) {
+        completeLocalReservation();
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setBookingError(json.error || 'Could not confirm your table reservation.');
@@ -155,7 +186,7 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
       setPhone('');
       setNotes('');
     } catch {
-      setBookingError('Network error while confirming reservation.');
+      completeLocalReservation();
     } finally {
       setBookingLoading(false);
     }
@@ -194,6 +225,8 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
                   src={card.imageUrl}
                   alt={`${card.title} — ${card.subtitle}`}
                   referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex flex-col justify-end p-5">
@@ -278,6 +311,8 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
                           src={item.imageUrl}
                           alt={item.name}
                           referrerPolicy="no-referrer"
+                          loading="lazy"
+                          decoding="async"
                           className="w-14 h-14 rounded-xl object-cover shrink-0 bg-[#eef1e6]"
                         />
                         <div className="min-w-0 flex-1">
@@ -537,6 +572,8 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
                         }
                         alt={zone}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     </div>

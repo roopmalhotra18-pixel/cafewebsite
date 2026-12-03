@@ -185,6 +185,7 @@ export function LayeredHero({
                 src={photo.src}
                 alt={photo.title}
                 referrerPolicy="no-referrer"
+                decoding="async"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-black/15 to-transparent flex flex-col justify-end p-5 text-left">
