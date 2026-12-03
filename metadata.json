@@ -1,0 +1,6 @@
+{
+  "name": "CAFETINA",
+  "description": "Experience the art of taste — CAFETINA luxury layered 3D café, interactive 3D menu, AI concierge CAFIE, Google Maps locator, online ordering, and live order tracking.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #faf8f3;
+  --bg-surface: #f3f1e8;
+  --bg-elevated: #ffffff;
+  --text-primary: #1f2419;
+  --text-secondary: #4a5343;
+  --text-muted: #6f7866;
+  --accent-olive: #465a24;
+  --accent-olive-bright: #5e7732;
+  --border-hairline: rgba(70, 90, 36, 0.14);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+.dark {
+  --bg-canvas: #121510;
+  --bg-surface: #181b15;
+  --bg-elevated: #20251c;
+  --text-primary: #f7f8f3;
+  --text-secondary: #c5cbbd;
+  --text-muted: #939b8a;
+  --accent-olive: #9cb36b;
+  --accent-olive-bright: #b4ca83;
+  --border-hairline: rgba(156, 179, 107, 0.2);
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  transition: background-color 0.45s cubic-bezier(0.16, 1, 0.3, 1), color 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 50;
+  letter-spacing: -0.015em;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5-Layer 3D Perspective Stage */
+.perspective-stage {
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+.layer-3d {
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+
+.olive-hairline {
+  border: 1px solid var(--border-hairline);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(70, 90, 36, 0.28);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(70, 90, 36, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .layer-3d {
+    transform: none !important;
+    transition: none !important;
+  }
+}
