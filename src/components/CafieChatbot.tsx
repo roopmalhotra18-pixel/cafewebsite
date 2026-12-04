@@ -9,6 +9,7 @@ import {
   tryAppendChatLogToConnectedSheet,
 } from '../utils/googleSheetsSync';
 import { buildMenuAssistantFallback } from '../utils/offlineFallback';
+import { notifyZapierConciergeMessage } from '../utils/zapierWebhook';
 import { GoogleSheetsPanel } from './GoogleSheetsPanel';
 
 interface CafieChatbotProps {
@@ -88,6 +89,14 @@ export function CafieChatbot({ config, menu, onInspectProduct }: CafieChatbotPro
         itemsText,
         mode,
       });
+      notifyZapierConciergeMessage({
+        customerMessage: clean,
+        assistantReply: replyText,
+        conciergeName: config.name,
+        conciergeMode: mode,
+        mentionedDishes: itemsText,
+        turnCount: nextHistory.filter((m) => m.role === 'user').length,
+      });
     };
 
     const replyWithMenuGuide = (notice: string, sheetContext: string) => {
@@ -134,14 +143,16 @@ export function CafieChatbot({ config, menu, onInspectProduct }: CafieChatbotPro
           );
           return;
         }
+        const errText = data.error || 'CAFIE is temporarily unavailable. Please try again shortly.';
         setMessages((prev) => [
           ...prev,
           {
             id: `err_${Date.now()}`,
             role: 'assistant',
-            text: data.error || 'CAFIE is temporarily unavailable. Please try again shortly.',
+            text: errText,
           },
         ]);
+        logChatTurn(errText, [], 'Service Notice');
       } else {
         const mentioned = Array.isArray(data.mentionedItemIds) ? data.mentionedItemIds : [];
         setMessages((prev) => [

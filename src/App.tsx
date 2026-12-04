@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, FileSpreadsheet, Moon, ShieldCheck, ShoppingBag, Sun, X } from 'lucide-react';
+import { AlertTriangle, Moon, ShoppingBag, Sun, X } from 'lucide-react';
 import type { BootstrapPayload, CartItem, MenuItem, OrderRecord } from './types/cafetina';
 import { DEFAULT_BOOTSTRAP_DATA } from './data/defaultCatalog';
 import { LayeredHero } from './components/LayeredHero';
@@ -36,6 +36,11 @@ const CafieChatbot = lazy(() =>
 const AdminDashboardModal = lazy(() =>
   import('./components/AdminDashboardModal').then((m) => ({ default: m.AdminDashboardModal }))
 );
+const OrderConfirmationOverlay = lazy(() =>
+  import('./components/OrderConfirmationOverlay').then((m) => ({
+    default: m.OrderConfirmationOverlay,
+  }))
+);
 
 export default function App() {
   const [data, setData] = useState<BootstrapPayload>(DEFAULT_BOOTSTRAP_DATA);
@@ -55,6 +60,7 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cartMounted, setCartMounted] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
+  const [confirmationOrder, setConfirmationOrder] = useState<OrderRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
   const [adminOpen, setAdminOpen] = useState(false);
@@ -197,12 +203,10 @@ export default function App() {
 
   const handleOrderComplete = (order: OrderRecord) => {
     setActiveOrder(order);
+    setConfirmationOrder(order);
     setCart([]);
     setCartOpen(false);
     setToastMsg(`Order ${order.id} placed. Verification code: ${order.verificationCode}`);
-    window.setTimeout(() => {
-      document.getElementById('track')?.scrollIntoView({ behavior: 'smooth' });
-    }, 200);
   };
 
   const scrollToId = (id: string) => {
@@ -414,26 +418,6 @@ export default function App() {
             <a href="#visit" className="hover:text-[#465a24] dark:hover:text-[#9cb36b] transition-colors">
               Visit
             </a>
-            <button
-              onClick={() => {
-                setAdminInitialTab('sheets');
-                setAdminOpen(true);
-              }}
-              className="px-4 py-2 rounded-full border border-[#465a24]/25 dark:border-[#9cb36b]/30 hover:border-[#465a24] text-[#465a24] dark:text-[#9cb36b] bg-white/80 dark:bg-[#191d16] flex items-center gap-1.5 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Google Sheets</span>
-            </button>
-            <button
-              onClick={() => {
-                setAdminInitialTab('orders');
-                setAdminOpen(true);
-              }}
-              className="px-4 py-2 rounded-full border border-[#465a24]/25 dark:border-[#9cb36b]/30 hover:border-[#465a24] text-[#465a24] dark:text-[#9cb36b] bg-white/80 dark:bg-[#191d16] flex items-center gap-1.5 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Owner Console</span>
-            </button>
           </div>
         </div>
       </footer>
@@ -495,6 +479,21 @@ export default function App() {
             initialTab={adminInitialTab}
             onClose={() => setAdminOpen(false)}
             onDataUpdated={fetchBootstrap}
+          />
+        </Suspense>
+      )}
+
+      {confirmationOrder && (
+        <Suspense fallback={null}>
+          <OrderConfirmationOverlay
+            order={confirmationOrder}
+            onClose={() => setConfirmationOrder(null)}
+            onTrackOrder={() => {
+              setConfirmationOrder(null);
+              window.setTimeout(() => {
+                document.getElementById('track')?.scrollIntoView({ behavior: 'smooth' });
+              }, 120);
+            }}
           />
         </Suspense>
       )}

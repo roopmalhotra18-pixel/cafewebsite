@@ -4,6 +4,7 @@ import type { CartItem, MenuItem, TableReservation } from '../types/cafetina';
 import { formatINR } from '../utils/currency';
 import { tryAppendReservationToConnectedSheet } from '../utils/googleSheetsSync';
 import { createLocalReservation } from '../utils/offlineFallback';
+import { notifyZapierReservationSubmitted } from '../utils/zapierWebhook';
 
 interface CafeAtelierSectionProps {
   menu: MenuItem[];
@@ -153,6 +154,7 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
       });
       setConfirmedReservation(localRes);
       void tryAppendReservationToConnectedSheet(localRes);
+      notifyZapierReservationSubmitted(localRes);
       setGuestName('');
       setPhone('');
       setNotes('');
@@ -186,6 +188,7 @@ export function CafeAtelierSection({ menu, onAddTastingBox }: CafeAtelierSection
       const confirmed = json.reservation as TableReservation;
       setConfirmedReservation(confirmed);
       void tryAppendReservationToConnectedSheet(confirmed);
+      notifyZapierReservationSubmitted(confirmed);
       setGuestName('');
       setPhone('');
       setNotes('');

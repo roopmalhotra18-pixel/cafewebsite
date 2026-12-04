@@ -5,6 +5,7 @@ import type { CartItem, Coupon, FulfillmentType, OrderRecord } from '../types/ca
 import { formatINR } from '../utils/currency';
 import { tryAppendOrderToConnectedSheet } from '../utils/googleSheetsSync';
 import { createLocalOrder, saveLocalOrder } from '../utils/offlineFallback';
+import { notifyZapierOrderCompleted } from '../utils/zapierWebhook';
 
 interface CartCheckoutDrawerProps {
   open: boolean;
@@ -131,6 +132,7 @@ export function CartCheckoutDrawer({
         cart,
       });
       void tryAppendOrderToConnectedSheet(localOrder);
+      notifyZapierOrderCompleted(localOrder, phone);
       onOrderComplete(localOrder);
       setSubmitting(false);
     };
@@ -205,6 +207,7 @@ export function CartCheckoutDrawer({
             if (vRes.ok) {
               saveLocalOrder(vData.order as OrderRecord);
               void tryAppendOrderToConnectedSheet(vData.order as OrderRecord);
+              notifyZapierOrderCompleted(vData.order as OrderRecord, phone);
               onOrderComplete(vData.order);
             } else {
               setErrorMsg(vData.error || 'Payment verification failed.');
@@ -241,6 +244,7 @@ export function CartCheckoutDrawer({
       }
       saveLocalOrder(sbData.order as OrderRecord);
       void tryAppendOrderToConnectedSheet(sbData.order as OrderRecord);
+      notifyZapierOrderCompleted(sbData.order as OrderRecord, phone);
       onOrderComplete(sbData.order);
       setSubmitting(false);
     } catch {

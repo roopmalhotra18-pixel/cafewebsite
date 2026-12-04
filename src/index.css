@@ -161,3 +161,21 @@ body {
   background-color: #f8fafd;
 }
 
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #cafetina-receipt-print,
+  #cafetina-receipt-print * {
+    visibility: visible;
+  }
+  #cafetina-receipt-print {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+}
+

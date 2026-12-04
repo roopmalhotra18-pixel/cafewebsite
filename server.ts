@@ -24,6 +24,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const DEFAULT_ZAPIER_WEBHOOK_URL = 'https://hooks.zapier.com/hooks/catch/29677095/4r5h113/';
+
+function getZapierWebhookUrl(): string {
+  const raw = process.env.ZAPIER_WEBHOOK_URL?.trim();
+  if (raw && raw.startsWith('https://hooks.zapier.com/')) {
+    return raw;
+  }
+  return DEFAULT_ZAPIER_WEBHOOK_URL;
+}
 
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -772,6 +781,52 @@ ${cleanSheetContext ? `\nCONNECTED GOOGLE SHEET DATA (use this live spreadsheet 
     store.reservations.unshift(reservation);
     saveStore(store);
     res.status(201).json({ reservation });
+  });
+
+  // Non-blocking Zapier Webhook Proxy (prevents browser CORS issues & never slows checkout)
+  app.post('/api/integrations/zapier', (req, res) => {
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Invalid webhook payload.' });
+      return;
+    }
+
+    const eventType = String(body.event_type || '');
+    if (!['order_completed', 'reservation_submitted', 'concierge_message'].includes(eventType)) {
+      res.status(400).json({ error: 'Unsupported webhook event_type.' });
+      return;
+    }
+
+    const flatPayload: Record<string, string | number | boolean> = {};
+    for (const [key, val] of Object.entries(body).slice(0, 40)) {
+      if (typeof val === 'string') {
+        flatPayload[key] = val.slice(0, 1500);
+      } else if (typeof val === 'number' && Number.isFinite(val)) {
+        flatPayload[key] = val;
+      } else if (typeof val === 'boolean') {
+        flatPayload[key] = val;
+      } else if (val !== null && val !== undefined) {
+        flatPayload[key] = String(val).slice(0, 1500);
+      }
+    }
+
+    // Respond immediately so checkout/booking/chat never blocks on external webhook latency
+    res.status(202).json({ ok: true, forwarded: true });
+
+    const webhookUrl = getZapierWebhookUrl();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+
+    fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(flatPayload),
+      signal: controller.signal,
+    })
+      .catch(() => {
+        // Swallow transient Zapier network/timeout errors silently
+      })
+      .finally(() => clearTimeout(timer));
   });
 
   // Protected Admin Endpoints
